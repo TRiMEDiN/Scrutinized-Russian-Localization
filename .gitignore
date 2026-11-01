@@ -1,0 +1,24 @@
+# Distribute only the reviewed ZIP through GitHub Releases.
+*.zip
+*.7z
+*.rar
+*.exe
+*.dll
+*.pyd
+*.pyc
+__pycache__/
+backup/
+original_backup/
+payload/
+build/
+dist/
+_internal/
+install_state.json
+uninstall_history.json
+*.log
+*.db
+*.sqlite
+*.sqlite3
+*.res5
+.venv/
+gui_build_env/
