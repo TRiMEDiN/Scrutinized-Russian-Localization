@@ -15,6 +15,7 @@ import threading
 from pathlib import Path
 
 import installer
+import current_engine
 
 
 def package_directory():
@@ -67,18 +68,12 @@ def perform(action, game, package):
     # Same protected install/uninstall engine; hide its read-only process probe.
     installer.game_running = silent_game_running
     manifest = installer.load_json(package / 'manifest.json')
-    if action == 'uninstall':
-        state = installer.load_json(package / 'install_state.json')
-        game = Path(state['game']).resolve()
     if game is None:
         raise installer.InstallError('Выберите папку игры.')
     game = Path(game).resolve()
     if package == game or game in package.parents:
         raise installer.InstallError('Распакуйте русификатор в отдельную папку вне каталога игры.')
-    if action == 'install':
-        installer.install(package, game, manifest)
-    else:
-        installer.uninstall(package, game, manifest)
+    current_engine.run(action, game, package, manifest)
 
 
 class QueueWriter:
@@ -109,7 +104,7 @@ def show_gui(package):
     frame = ttk.Frame(root, padding=22)
     frame.pack(fill='both', expand=True)
     ttk.Label(frame, text='Scrutinized', font=('Segoe UI', 23, 'bold')).pack(anchor='w')
-    ttk.Label(frame, text='Русский перевод · выпуск 1.0 · удобная установка', foreground='#555555').pack(anchor='w', pady=(0, 16))
+    ttk.Label(frame, text='Русский перевод · установщик 1.0.1 · Steam 26499227', foreground='#555555').pack(anchor='w', pady=(0, 16))
     ttk.Label(frame, text='Закройте игру. Выберите её папку и нажмите «Установить».').pack(anchor='w')
     ttk.Label(frame, text='Python и командная строка не нужны.').pack(anchor='w', pady=(2, 14))
     ttk.Label(frame, text='Папка игры:').pack(anchor='w')
@@ -132,29 +127,24 @@ def show_gui(package):
     progress.pack(fill='x', pady=(0, 8))
     log = ScrolledText(frame, height=8, font=('Segoe UI', 9), wrap='word', state='disabled')
     log.pack(fill='both', expand=True)
-    ttk.Label(frame, text='После установки сохраните эту папку на прежнем месте.\n'
-              'В ней будет резервная копия и кнопка возврата оригинала.',
+    ttk.Label(frame, text='Чтобы вернуть английский текст, выберите ту же игру и нажмите «Удалить русификатор».\n'
+              'Сохранения не удаляются. Резервные копии находятся в папке backup рядом с установщиком.',
               foreground='#555555', wraplength=700).pack(anchor='w', pady=(12, 0))
     events = queue.Queue()
     busy = False
     def refresh():
-        installed = (package / 'install_state.json').exists()
-        install_button.configure(state='disabled' if busy or installed else 'normal')
-        remove_button.configure(state='normal' if installed and not busy else 'disabled')
-        path_box.configure(state='disabled' if busy or installed else 'normal')
-        browse_button.configure(state='disabled' if busy or installed else 'normal')
-        if installed:
-            try:
-                path_value.set(installer.load_json(package / 'install_state.json')['game'])
-            except Exception as e:
-                status_value.set(str(e))
+        for widget in (install_button, remove_button, path_box, browse_button):
+            widget.configure(state='disabled' if busy else 'normal')
     def start(action):
         nonlocal busy
         if busy:
             return
         game = Path(path_value.get().strip().strip('"'))
-        if action == 'install' and not (game / 'Scrutinized.exe').is_file():
+        if not (game / 'Scrutinized.exe').is_file():
             messagebox.showerror('Папка игры не найдена', 'Нажмите «Обзор…» и выберите папку, содержащую Scrutinized.exe.', parent=root)
+            return
+        if action == 'uninstall' and not messagebox.askyesno('Удалить русификатор?',
+                f'Вернуть английский текст в этой игре?\n{game}\nСохранения останутся.', parent=root):
             return
         busy = True
         refresh()
@@ -207,9 +197,7 @@ def show_gui(package):
     path_box.configure(values=[str(x) for x in candidates])
     if candidates:
         path_value.set(str(candidates[0]))
-    installed = (package / 'install_state.json').exists()
-    status_value.set('Русификатор установлен из этой папки.' if installed else
-                     ('Игра найдена в Steam. Проверьте выбранную папку.' if candidates else 'Игра не найдена автоматически. Нажмите «Обзор…».'))
+    status_value.set('Игра найдена в Steam. Проверьте выбранную папку.' if candidates else 'Игра не найдена автоматически. Нажмите «Обзор…».')
     refresh()
     tick()
     root.mainloop()
